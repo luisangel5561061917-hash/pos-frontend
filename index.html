@@ -1406,6 +1406,12 @@ document.getElementById("mpCreditClientWrap").style.display = "none";
 document.getElementById("mpCreditSearch").value = "";
 document.getElementById("mpSelectedClientId").value = "";
 document.getElementById("mpComment").value = "";
+// Si hay efectivo recibido en el carrito, prellenar el monto en pago múltiple
+const cashRec = parseFloat(document.getElementById("cashReceived").value) || 0;
+if (cashRec > 0) {
+  document.getElementById("mpMethod").value = "cash";
+  document.getElementById("mpAmount").value = cashRec.toFixed(2);
+}
 const t = getActiveTicket();
 if (t.cliente) {
 const c = findClientById(t.cliente.id);
