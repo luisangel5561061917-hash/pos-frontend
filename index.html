@@ -218,6 +218,7 @@
     <button onclick="goBuscar()" data-view="viewBuscar" title="Buscar producto (F10)"><span class="ico">🔎</span><span class="kbd">F10</span>Buscar</button>
     <button onclick="goMayoreo()" data-view="viewMayoreo" title="Mayoreo por producto (F11)"><span class="ico">🏷️</span><span class="kbd">F11</span>Mayoreo</button>
     <button onclick="openMultiPay()" data-view="viewCobrar" title="Cobrar (F12)"><span class="ico">💳</span><span class="kbd">F12</span>Cobrar</button>
+    <button onclick="goCompras()" data-view="viewCompras" title="Compras"><span class="ico">🧾</span>Compras</button>
     <button onclick="goDepartamentos()" data-view="viewDepartamentos" title="Departamentos"><span class="ico">🗂️</span>Deptos</button>
     <button onclick="openReceiptsList()" data-view="viewReceipts" title="Comprobantes"><span class="ico">🧾</span>Comp.</button>
     <button onclick="goConfig()" data-view="viewConfig" title="Configuración"><span class="ico">⚙️</span>Config</button>
@@ -256,7 +257,6 @@
               </span>
             </div>
 
-            <!-- Selector de cliente en el ticket -->
             <div class="cart-client" id="cartClientBar">
               <span>Cliente:</span>
               <input id="ticketClientSearch" placeholder="Público general (escribe nombre o ID)" oninput="renderTicketClientList()" onclick="renderTicketClientList()" onblur="setTimeout(()=>document.getElementById('ticketClientList').classList.remove('show'),200)">
@@ -519,6 +519,52 @@
         </div>
       </section>
 
+      <!-- COMPRAS -->
+      <section class="view" id="viewCompras">
+        <div class="section-wrap">
+          <div class="section-head">
+            <h2>Compras</h2>
+            <button class="back-btn" onclick="goVentas()">← Ventas (F1)</button>
+          </div>
+          <div class="section-body">
+            <div class="form-grid">
+              <div>
+                <label class="fld">Producto (código o nombre)</label>
+                <div class="input-with-scan">
+                  <input class="fld" id="compProducto" list="compProductosList" placeholder="Escribe código o nombre..." oninput="compProductoInfo()">
+                  <button onclick="openCameraScanner('compProducto')">📷</button>
+                  <datalist id="compProductosList"></datalist>
+                </div>
+              </div>
+              <div>
+                <label class="fld">Cantidad</label>
+                <input class="fld" id="compCantidad" type="number" step="1" inputmode="numeric" placeholder="0" oninput="compCalcTotal()">
+              </div>
+              <div>
+                <label class="fld">Costo unitario</label>
+                <input class="fld" id="compCosto" type="number" step="0.01" inputmode="decimal" placeholder="0.00" oninput="compCalcTotal()">
+              </div>
+              <div>
+                <label class="fld">Proveedor</label>
+                <select class="fld" id="compProveedor"></select>
+              </div>
+              <div class="full">
+                <label class="fld">Observaciones</label>
+                <input class="fld" id="compNotas" placeholder="Opcional...">
+              </div>
+              <div class="full" id="compProductoInfoBox"></div>
+            </div>
+            <div class="btn-row">
+              <button class="btn-primary" onclick="saveCompra()">Registrar compra</button>
+              <button class="btn-secondary" onclick="goVentas()">Cancelar</button>
+            </div>
+
+            <h4 style="margin-top:18px;font-size:0.9rem;">Compras registradas</h4>
+            <div id="compListWrap" style="overflow-x:auto;margin-top:8px;"></div>
+          </div>
+        </div>
+      </section>
+
       <!-- DEPARTAMENTOS -->
       <section class="view" id="viewDepartamentos">
         <div class="section-wrap">
@@ -623,8 +669,8 @@
   <button onclick="goClientes()" data-view="viewClientes"><span class="ico">👥</span>Clientes</button>
   <button onclick="goInventario()" data-view="viewInventario"><span class="ico">📦</span>Inventario</button>
   <button onclick="goProducto()" data-view="viewProducto"><span class="ico">➕</span>Producto</button>
+  <button onclick="goCompras()" data-view="viewCompras"><span class="ico">🧾</span>Compras</button>
   <button onclick="goPendientes()" data-view="viewPendientes"><span class="ico">⏳</span>Pend.</button>
-  <button onclick="openReceiptsList()" data-view="viewReceipts"><span class="ico">🧾</span>Comp.</button>
 </nav>
 
 <input type="file" accept="image/*" capture="environment" id="cameraInput" style="display:none" onchange="procesarFoto(event)">
@@ -650,7 +696,7 @@
   </div>
 </div>
 
-<!-- Modal pago crédito (pendiente abonar) -->
+<!-- Modal pago crédito -->
 <div class="modal-bg" id="payCreditModal">
   <div class="modal">
     <h3>Pagar crédito</h3>
@@ -708,7 +754,7 @@
   </div>
 </div>
 
-<!-- Modal comentario para cobro con método único -->
+<!-- Modal comentario para cobro único -->
 <div class="modal-bg" id="commentModal">
   <div class="modal" style="max-width:460px;">
     <h3>Cobrar</h3>
@@ -741,7 +787,7 @@
     <div id="reader"></div>
     <div class="btn-row"><button class="btn-secondary" onclick="closeCameraScanner()">Cerrar</button></div>
   </div>
-</div>const API = window.POS_API 
+</div>
 
 <div id="receipt"></div>
 
@@ -764,14 +810,12 @@ let gridSearchQuery = "";
 let departamentos = [];
 let clasificaciones = [];
 let currentPayCreditId = null;
-
-// Pago múltiple
 let multiPayItems = [];
 let mpCreditClient = null;
 let mpTotal = 0;
-
-// Cobro único con comentario
-let pendingSinglePay = null; // { method, total, received }
+let pendingSinglePay = null;
+let compras = [];
+let editingCompraId = null;
 
 function nowStr() { return new Date().toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" }); }
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
@@ -817,6 +861,7 @@ function goCobrar() {
   if (ticket.items.length === 0) { alert("Ticket vacío"); return; }
   openMultiPay();
 }
+function goCompras() { showView("viewCompras"); loadCompras(); }
 function goDepartamentos() { showView("viewDepartamentos"); renderDepartmentsAndClasses(); }
 function goConfig() { showView("viewConfig"); fillSettingsForm(); }
 function goDescuento() {
@@ -838,6 +883,7 @@ async function init() {
   await loadSettings(); await loadProductos(); await loadProveedores(); await loadClientes(); await loadCashMovements();
   loadDepartmentsAndClasses(); crearTicket(); renderGrid(); renderTabs(); renderCart();
   renderDatalists(); renderDepartmentsAndClasses(); renderClients();
+  loadCompras();
   updateClock(); setInterval(updateClock, 1000);
   focusScan();
 }
@@ -917,7 +963,7 @@ async function deleteClient(id) {
   try { await fetch(`${API}/api/clientes`, { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(clientes) }); } catch(e) {}
 }
 
-// ---------- Selector de cliente en ticket ----------
+// ---------- Selector cliente ticket ----------
 function renderTicketClientList() {
   const q = (document.getElementById("ticketClientSearch").value || "").toLowerCase().trim();
   const wrap = document.getElementById("ticketClientList");
@@ -956,6 +1002,17 @@ function clearTicketClient() {
   document.getElementById("ticketClientId").value = "";
   const t = getActiveTicket();
   if (t) t.cliente = null;
+}
+function syncTicketClientBar() {
+  const t = getActiveTicket();
+  if (!t) return;
+  if (t.cliente) {
+    document.getElementById("ticketClientId").value = t.cliente.id;
+    document.getElementById("ticketClientSearch").value = t.cliente.nombre;
+  } else {
+    document.getElementById("ticketClientId").value = "";
+    document.getElementById("ticketClientSearch").value = "";
+  }
 }
 
 // ---------- Departamentos ----------
@@ -1013,17 +1070,6 @@ function cerrarTicket(id) {
   renderTabs(); renderCart();
 }
 function switchTicket(id) { activeTicketId = id; selectedCartIndex = null; renderTabs(); renderCart(); syncTicketClientBar(); }
-function syncTicketClientBar() {
-  const t = getActiveTicket();
-  if (!t) return;
-  if (t.cliente) {
-    document.getElementById("ticketClientId").value = t.cliente.id;
-    document.getElementById("ticketClientSearch").value = t.cliente.nombre;
-  } else {
-    document.getElementById("ticketClientId").value = "";
-    document.getElementById("ticketClientSearch").value = "";
-  }
-}
 function renderTabs() {
   const el = document.getElementById("tabs");
   el.innerHTML = tickets.map(t => {
@@ -1053,8 +1099,23 @@ async function loadSettings() {
   document.getElementById("taxRateLabel").textContent = settings.taxRate;
 }
 async function loadProductos() {
-  try { const r = await fetch(`${API}/api/productos`); if (!r.ok) throw 0; productos = await r.json(); }
-  catch(e) { productos = JSON.parse(localStorage.getItem("pos_productos") || "[]"); }
+  let fromApi = [];
+  try {
+    const r = await fetch(`${API}/api/productos`);
+    if (r.ok) fromApi = await r.json();
+  } catch(e) {}
+  const fromLocal = JSON.parse(localStorage.getItem("pos_productos") || "[]");
+  if (fromApi && fromApi.length > 0) {
+    productos = fromApi;
+    localStorage.setItem("pos_productos", JSON.stringify(productos));
+  } else if (fromLocal.length > 0) {
+    productos = fromLocal;
+    for (const p of fromLocal) {
+      try { await fetch(`${API}/api/productos`, { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(p) }); } catch(e) {}
+    }
+  } else {
+    productos = [];
+  }
   productos = (productos || []).map(p => ({
     ...p,
     precio: Number(p.precio ?? p.precioVenta ?? 0),
@@ -1144,6 +1205,7 @@ function onCameraResult(codigo) {
   if (cameraTarget === 'pCodigo') { document.getElementById("pCodigo").value = codigo; document.getElementById("pNombre").focus(); }
   else if (cameraTarget === 'invSearch') { document.getElementById("invSearch").value = codigo; renderInventory(); }
   else if (cameraTarget === 'searchInput') { document.getElementById("searchInput").value = codigo; renderSearch(); }
+  else if (cameraTarget === 'compProducto') { document.getElementById("compProducto").value = codigo; compProductoInfo(); }
   else if (cameraTarget === 'main') { const input = document.getElementById("scanInput"); input.value = codigo; input.focus(); scanProduct(); }
   else { const el = document.getElementById(cameraTarget); if (el) { el.value = codigo; el.focus(); } }
   cameraTarget = null;
@@ -1252,7 +1314,6 @@ function pay(method) {
   const label = { card: "Tarjeta", qr: "QR", transfer: "Transferencia", credit: "Crédito" }[method] || method;
   openCommentForSingle(label, total);
 }
-
 function openCommentForSingle(label, total) {
   document.getElementById("commentInfo").textContent = `Método: ${label} - Total: $${total.toFixed(2)}`;
   document.getElementById("commentText").value = "";
@@ -1266,10 +1327,8 @@ async function confirmCommentPayment() {
   pendingSinglePay = null;
   closeModal("commentModal");
   if (p.method === "credit") {
-    // Crédito puro: usar cliente del ticket o pedir selección
     let c = getActiveTicket().cliente ? findClientById(getActiveTicket().cliente.id) : null;
     if (!c) {
-      // Abrir pago múltiple con crédito y el comentario cargado
       openMultiPay();
       document.getElementById("mpMethod").value = "credit";
       document.getElementById("mpCreditClientWrap").style.display = "block";
@@ -1302,7 +1361,6 @@ function openMultiPay() {
   document.getElementById("mpCreditSearch").value = "";
   document.getElementById("mpSelectedClientId").value = "";
   document.getElementById("mpComment").value = "";
-  // Cliente preseleccionado del ticket
   const t = getActiveTicket();
   if (t.cliente) {
     const c = findClientById(t.cliente.id);
@@ -1438,11 +1496,9 @@ async function confirmMultiPay() {
 }
 
 async function payCredit() {
-  // Crédito puro
   const ticket = getActiveTicket();
   if (ticket.items.length === 0) return;
   const total = getCurrentTotal();
-  // Si ya hay cliente en ticket, usar comentario y procesar directo
   if (ticket.cliente) {
     const c = findClientById(ticket.cliente.id);
     if (!c) { alert("Cliente no encontrado"); return; }
@@ -1452,7 +1508,6 @@ async function payCredit() {
     openCommentForSingle("Crédito", total);
     return;
   }
-  // Si no hay cliente, abrir pago múltiple con crédito
   openMultiPay();
   document.getElementById("mpMethod").value = "credit";
   document.getElementById("mpCreditClientWrap").style.display = "block";
@@ -1741,7 +1796,7 @@ function toggleMayoreoItem(i) {
   renderCart();
 }
 
-// ---------- Venta rápida / Cobrar ----------
+// ---------- Venta rápida ----------
 function confirmQuickSale() {
   const ticket = getActiveTicket();
   if (ticket.items.length === 0) { alert("Ticket vacío"); return; }
@@ -1863,6 +1918,138 @@ function viewPendingReceipt(i) {
   currentReceiptPreview = p;
   document.getElementById("receiptPreview").innerHTML = buildReceiptHTML(p.items, p.total, p.method, p.received, p.discount, p);
   openModal("receiptViewModal");
+}
+
+// ---------- Compras ----------
+function loadCompras() {
+  compras = JSON.parse(localStorage.getItem("pos_compras") || "[]");
+  renderCompras();
+  renderCompDatalist();
+  fillCompProveedores();
+}
+function saveComprasLocal() { localStorage.setItem("pos_compras", JSON.stringify(compras)); }
+function renderCompDatalist() {
+  const dl = document.getElementById("compProductosList");
+  if (!dl) return;
+  dl.innerHTML = productos.map(p => `<option value="${esc(p.codigo)}">${esc(p.nombre)}</option>`).join("");
+}
+function fillCompProveedores() {
+  const sel = document.getElementById("compProveedor");
+  if (!sel) return;
+  sel.innerHTML = '<option value="">-- Sin proveedor --</option>' + proveedores.map(p => `<option value="${p.id}">${esc(p.nombre)}</option>`).join("");
+}
+function compProductoInfo() {
+  const val = (document.getElementById("compProducto").value || "").trim().toLowerCase();
+  const p = productos.find(x => String(x.codigo).toLowerCase() === val || (x.nombre||"").toLowerCase() === val);
+  const box = document.getElementById("compProductoInfoBox");
+  if (!p) { box.innerHTML = ""; return; }
+  box.innerHTML = `<div style="background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:10px;font-size:0.82rem;">
+    <strong>${esc(p.nombre)}</strong> · Código ${esc(p.codigo)} · Stock actual: ${p.stock} · Venta: $${Number(p.precio).toFixed(2)} · Compra ref: $${Number(p.precioCompra||0).toFixed(2)} · Ubicación: ${esc(p.ubicacion||"—")}
+    <div style="margin-top:6px;"><button class="btn-secondary" style="padding:5px 8px;font-size:0.72rem;" onclick="goProducto('${esc(p.codigo)}')">Editar producto</button></div>
+  </div>`;
+  const costoEl = document.getElementById("compCosto");
+  if (!costoEl.value && p.precioCompra) costoEl.value = Number(p.precioCompra).toFixed(2);
+}
+function compCalcTotal() { /* feedback opcional */ }
+async function saveCompra() {
+  const prodVal = (document.getElementById("compProducto").value || "").trim();
+  const cantidad = parseFloat(document.getElementById("compCantidad").value) || 0;
+  const costo = parseFloat(document.getElementById("compCosto").value) || 0;
+  const proveedorId = document.getElementById("compProveedor").value || null;
+  const notas = document.getElementById("compNotas").value.trim();
+  if (!prodVal || cantidad <= 0) { alert("Selecciona producto y cantidad válida"); return; }
+  const p = productos.find(x => String(x.codigo).toLowerCase() === prodVal.toLowerCase() || (x.nombre||"").toLowerCase() === prodVal.toLowerCase());
+  if (!p) { alert("Producto no encontrado"); return; }
+  const proveedor = proveedores.find(x => String(x.id) === String(proveedorId));
+
+  if (editingCompraId) {
+    const idx = compras.findIndex(c => String(c.id) === String(editingCompraId));
+    if (idx >= 0) {
+      const old = compras[idx];
+      p.stock = Number(p.stock) - Number(old.cantidad) + Number(cantidad);
+      compras[idx] = {
+        ...old,
+        codigo: p.codigo, nombre: p.nombre,
+        cantidad, costo, proveedorId, proveedorNombre: proveedor ? proveedor.nombre : "",
+        notas, fecha: old.fecha
+      };
+      editingCompraId = null;
+    }
+  } else {
+    compras.unshift({
+      id: Date.now(),
+      fecha: new Date().toISOString(),
+      codigo: p.codigo, nombre: p.nombre,
+      cantidad, costo,
+      proveedorId, proveedorNombre: proveedor ? proveedor.nombre : "",
+      notas
+    });
+    p.stock = Number(p.stock) + Number(cantidad);
+  }
+
+  saveComprasLocal();
+  const payload = { ...p, precio: p.precio, precioCompra: costo || p.precioCompra, stock: p.stock };
+  try {
+    await fetch(`${API}/api/productos`, { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(payload) });
+  } catch(e) {}
+  localStorage.setItem("pos_productos", JSON.stringify(productos));
+
+  await loadProductos();
+  renderGrid();
+  renderCompras();
+  document.getElementById("compProducto").value = "";
+  document.getElementById("compCantidad").value = "";
+  document.getElementById("compCosto").value = "";
+  document.getElementById("compNotas").value = "";
+  document.getElementById("compProductoInfoBox").innerHTML = "";
+  alert("Compra registrada");
+}
+function renderCompras() {
+  const wrap = document.getElementById("compListWrap");
+  if (!wrap) return;
+  if (compras.length === 0) { wrap.innerHTML = '<div class="inv-empty">Sin compras registradas.</div>'; return; }
+  wrap.innerHTML = `<table class="inv-table"><thead><tr>
+    <th>Fecha</th><th>Código</th><th>Producto</th><th>Cantidad</th><th>Costo</th><th>Total</th><th>Proveedor</th><th></th>
+  </tr></thead><tbody>
+    ${compras.map(c => `<tr>
+      <td>${esc((c.fecha||"").slice(0,10))}</td>
+      <td>${esc(c.codigo)}</td>
+      <td>${esc(c.nombre)}</td>
+      <td>${c.cantidad}</td>
+      <td>$${Number(c.costo||0).toFixed(2)}</td>
+      <td>$${(Number(c.costo||0)*Number(c.cantidad||0)).toFixed(2)}</td>
+      <td>${esc(c.proveedorNombre || "—")}</td>
+      <td><div class="actions">
+        <button class="edit" onclick="editCompra('${c.id}')">Editar</button>
+        <button class="del" onclick="deleteCompra('${c.id}')">Eliminar</button>
+      </div></td>
+    </tr>`).join("")}
+  </tbody></table>`;
+}
+function editCompra(id) {
+  const c = compras.find(x => String(x.id) === String(id)); if (!c) return;
+  editingCompraId = id;
+  document.getElementById("compProducto").value = c.codigo;
+  document.getElementById("compCantidad").value = c.cantidad;
+  document.getElementById("compCosto").value = c.costo;
+  document.getElementById("compProveedor").value = c.proveedorId || "";
+  document.getElementById("compNotas").value = c.notas || "";
+  compProductoInfo();
+  document.getElementById("compProducto").focus();
+}
+async function deleteCompra(id) {
+  if (!confirm("¿Eliminar compra? Se ajustará el stock.")) return;
+  const idx = compras.findIndex(c => String(c.id) === String(id)); if (idx < 0) return;
+  const c = compras[idx];
+  const p = productos.find(x => String(x.codigo) === String(c.codigo));
+  if (p) {
+    p.stock = Math.max(0, Number(p.stock) - Number(c.cantidad));
+    try { await fetch(`${API}/api/productos`, { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(p) }); } catch(e) {}
+  }
+  compras.splice(idx, 1);
+  saveComprasLocal();
+  localStorage.setItem("pos_productos", JSON.stringify(productos));
+  await loadProductos(); renderGrid(); renderCompras();
 }
 
 // ---------- Modal cámara/comprobante ----------
