@@ -271,7 +271,7 @@ html, body { height: auto; overflow-y: auto; }
 </div>
 <div class="cash-inline">
 <input id="cashReceived" type="number" step="0.01" inputmode="decimal" placeholder="Efectivo recibido" oninput="calcChange()">
-<button onclick="openMultiPay()" id="btnCashConfirm" disabled>Cobrar</button>
+<button onclick="payCashOnly()" id="btnCashConfirm" disabled>Cobrar</button>
 </div>
 <div class="change-row"><span>Cambio</span><span id="cashChange">$0.00</span></div>
 <div class="pay-btns">
@@ -1338,6 +1338,20 @@ const received = parseFloat(document.getElementById("cashReceived").value) || 0;
 document.getElementById("cashChange").textContent = "$" + Math.max(0, received - total).toFixed(2);
 }
 
+// ---------- Cobro solo efectivo (botón Cobrar) ----------
+function payCashOnly() {
+const ticket = getActiveTicket();
+if (ticket.items.length === 0) return;
+const total = getCurrentTotal();
+const received = parseFloat(document.getElementById("cashReceived").value) || 0;
+if (received < total) {
+alert("Efectivo insuficiente. Recibido: $" + received.toFixed(2) + " - Total: $" + total.toFixed(2));
+return;
+}
+pendingSinglePay = { method: "cash", total, received };
+openCommentForSingle("Efectivo", total);
+}
+
 function pay(method) {
 const ticket = getActiveTicket(); if (ticket.items.length === 0) return;
 const total = getCurrentTotal();
@@ -1378,7 +1392,7 @@ return;
 await processSale(p.method, p.total, p.received, null, comment);
 }
 
-// ---------- Pago múltiple ----------
+// ---------- Pago múltiple (F12) ----------
 function openMultiPay() {
 const ticket = getActiveTicket();
 if (ticket.items.length === 0) { alert("Ticket vacío"); return; }
@@ -1517,7 +1531,6 @@ localSales.push(saleData); localStorage.setItem("pos_ventas", JSON.stringify(loc
 lastReceiptData = { ...saleData };
 saveReceiptRecord(saleData);
 printReceipt(saleData.items, saleData.total, saleData.method, saleData.received, saleData.discount, saleData);
-// Descontar stock
 await discountStock(saleData.items);
 ticket.items = []; ticket.discount = { type: "percent", value: 0 }; ticket.manualTotal = null; ticket.cliente = null;
 selectedCartIndex = null;
